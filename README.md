@@ -1,5 +1,7 @@
 # virtual-robot-simulation-environment
 
+[![tests](https://github.com/Gcarmnonapy7/virtual-robot-simulation-environment/actions/workflows/tests.yml/badge.svg)](https://github.com/Gcarmnonapy7/virtual-robot-simulation-environment/actions/workflows/tests.yml)
+
 `robosim`: a Python package for simulating and training robots.
 
 A starter project for **simulating and training robots** with reinforcement learning.
@@ -16,7 +18,7 @@ A starter project for **simulating and training robots** with reinforcement lear
 ```bash
 python -m venv .venv && source .venv/bin/activate   # or: uv venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                               # 16 tests, ~20 s
+pytest                                               # full test suite, 1-2 min
 ```
 
 Rendering without a display uses EGL (`MUJOCO_GL=egl`, the default). On Linux servers you may need
@@ -43,21 +45,34 @@ tensorboard --logdir runs
 
 ## Results
 
-Reacher, `configs/reacher_sac.yaml` (60,000 steps, about 10 minutes on 4 CPU cores):
+All trained models are in `pretrained/`, so you can run them without training. Success rates are from
+fresh random episodes that were not used for training or for choosing the model.
 
-| Policy | Success rate (50 episodes) | Mean episode return |
-|---|---|---|
-| Random actions | 0% | -437 |
-| Trained SAC | 60% | +51 |
+| Robot and task | How it learned | Success | Try it |
+|---|---|---|---|
+| 5-DOF arm: pick up a cube and place it | Imitation (DAgger) | **99.5%** of 200 | `robosim-eval pretrained/pick_place` |
+| Same, finding the cube with a camera | Imitation + vision network | **99%** of 200 | `robosim-vision eval --video videos/camera.mp4` |
+| 5-DOF arm: reach a 3D point (within 1 cm) | Reinforcement learning (SAC) | **97%** of 200 | `robosim-eval pretrained/manipulator_reach` |
+| 2-joint arm: reach a point (within 1.5 cm) | Reinforcement learning (SAC) | 60% of 50 | `robosim-eval pretrained/reacher_sac` |
 
-The trained model is included, so you can try it without training:
+Videos: [camera pick-and-place](docs/camera_pick_place.mp4) (the inset is what the robot saw) |
+[5-DOF reaching](docs/manipulator_reach.mp4) | [scripted pick-and-place](docs/pick_place.mp4)
+
+### How pick-and-place is learned
+
+1. **An expert** (`expert.py`) solves the task using the simulator's exact cube position. It only reacts to
+   the current state, so it can also recover from mistakes.
+2. **DAgger** (`imitation.py`): the network drives, the expert labels what it should have done, and the
+   network trains on those labels. This beats copying perfect runs, because it also learns to correct errors.
+3. **A camera** (`vision.py`): the robot takes one overhead picture before moving. A small network finds the
+   cube (0.7 mm average error) and its angle (0.6 degrees). After that, the robot relies on its own joint and
+   finger sensors. The place spot is given as coordinates.
 
 ```bash
-robosim-eval pretrained/reacher_sac --episodes 50
+robosim-imitate --rounds 16 --fit-steps 5000 --eval-episodes 100 --out runs/pick_place   # ~20 min on 2 CPU cores
+robosim-vision train --images 4000 --epochs 12 --out runs/cube_vision
+robosim-vision eval --vision runs/cube_vision/vision.pt --policy runs/pick_place
 ```
-
-Returns were still rising at the end, so longer training (`--timesteps 200000`) should do better.
-A hand-written Jacobian controller reaches 97%, which shows the task is fully solvable.
 
 ## Project layout
 
@@ -72,14 +87,18 @@ src/robosim/
   assets/manipulator_5dof.xml 5-DOF arm with gripper and a cube (MJCF)
   envs/base.py                MujocoRobotEnv: reusable base for any robot
   envs/reacher.py             Reacher task: reward, observations, reset
-  envs/manipulator.py         manipulator model helpers + reach task
+  envs/manipulator.py         manipulator model helpers, reach and pick-and-place tasks
+  expert.py                   pick-and-place teacher for imitation learning
+  imitation.py                DAgger training (robosim-imitate)
+  vision.py                   find the cube with a camera (robosim-vision)
   control.py                  inverse kinematics, scripted pick-and-place (robosim-pick-demo)
   config.py                   YAML -> dataclasses
   train.py                    robosim-train
   evaluate.py                 robosim-eval
   view.py                     robosim-view
-pretrained/reacher_sac/       trained 2-joint arm policy and its config
-tests/                        env checks + end-to-end train/eval smoke test
+pretrained/                   trained models and their configs
+tests/                        physics, control, training, vision and pretrained-model checks
+.github/workflows/tests.yml   runs the tests on every push
 runs/                         training outputs (git-ignored)
 ```
 
@@ -98,6 +117,8 @@ Every joint is a position-controlled servo, so commands are joint angles.
 - Model: `src/robosim/assets/manipulator_5dof.xml` (about 0.5 kg, 38 cm reach, 5.2 cm gripper opening)
 - **`robosim/ManipulatorReach-v0`**: move the gripper tip to random 3D points (16 observations, 5 actions).
   Train it with `robosim-train configs/manipulator_reach_sac.yaml`.
+- **`robosim/PickPlace-v0`**: pick up a randomly placed and rotated cube and set it on a marked spot
+  (32 observations, 6 actions). See [how it is learned](#how-pick-and-place-is-learned).
 - **Classical control** (`robosim/control.py`): inverse kinematics plus a scripted pick-and-place that
   succeeds in 20 of 20 random trials, placing the cube within 3 mm. Use it as a baseline for learned policies:
 
@@ -122,4 +143,12 @@ Every joint is a position-controlled servo, so commands are joint angles.
 ## Sim-to-real
 
 Set `domain_randomization: true` in a config. Each episode then perturbs link masses, joint damping
-and motor strength by ±20%, so the policy can't rely on exact simulator physics.
+and motor strength (or servo stiffness) by ±20%, so the policy can't rely on exact simulator physics.
+
+Everything here has only been tested in simulation, and the pretrained models were trained without this
+randomization. Before using a real arm, match the model's sizes, masses, servo behavior and camera
+position to it, then retrain.
+
+## License
+
+[MIT](LICENSE)

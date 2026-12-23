@@ -1,0 +1,22 @@
+name: pick_place_dagger
+env:
+  id: robosim/PickPlace-v0
+  kwargs: {}
+  n_envs: 1
+algo:
+  name: SAC
+  policy: MlpPolicy
+  kwargs:
+    policy_kwargs:
+      net_arch:
+      - 256
+      - 256
+      - 256
+      use_sde: false
+train:
+  total_timesteps: 100000
+  seed: 0
+  eval_freq: 5000
+  eval_episodes: 10
+  checkpoint_freq: 20000
+  output_dir: runs
