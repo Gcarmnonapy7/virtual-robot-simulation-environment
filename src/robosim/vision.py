@@ -23,7 +23,8 @@ from torch import nn
 import robosim  # noqa: F401
 from robosim.envs.manipulator import PickPlaceEnv
 
-SIZE = 96
+SIZE = 192  # rendered image
+CROP = 40   # close-up around the cube, in full-resolution pixels
 XY_CENTER, XY_SCALE = np.array([0.14, 0.0]), 0.1
 CUBE_Z = 0.0125
 
@@ -43,6 +44,13 @@ class Eye:
         m = self.env.model
         for a, b in zip((m.light_diffuse, m.light_pos, m.geom_rgba, m.cam_pos), self.nominal):
             a[:] = b
+
+    def project(self, point: np.ndarray) -> np.ndarray:
+        """Where a 3D point appears in the image, from -1 to 1 in each direction."""
+        d, m = self.env.data, self.env.model
+        x, y, z = d.cam_xmat[self.cam].reshape(3, 3).T @ (point - d.cam_xpos[self.cam])
+        f = 1 / np.tan(np.radians(m.cam_fovy[self.cam]) / 2)
+        return np.array([x / -z * f, -y / -z * f])
 
     def look(self, rng: np.random.Generator | None = None) -> np.ndarray:
         env, m = self.env, self.env.model
@@ -64,7 +72,12 @@ class Eye:
 
 
 class CubeFinder(nn.Module):
-    """Image -> cube x, y and cos/sin of 4*yaw. A soft-argmax keeps positions precise to sub-pixels."""
+    """Two steps, like glancing and then focusing.
+
+    1. The whole image at half resolution -> cube x, y. A soft-argmax over attention maps gives
+       sub-pixel precision; the first map is trained to sit on the cube.
+    2. A full-resolution close-up around that spot -> cos/sin of 4*yaw.
+    """
 
     def __init__(self, width=32):
         super().__init__()
@@ -72,20 +85,32 @@ class CubeFinder(nn.Module):
             nn.Conv2d(3, width, 5, stride=2, padding=2), nn.ReLU(),
             nn.Conv2d(width, width, 3, padding=1), nn.ReLU(),
             nn.Conv2d(width, width, 3, padding=1), nn.ReLU(),
+            nn.Conv2d(width, 4, 1),
         )
-        self.heat = nn.Conv2d(width, 4, 1)
         self.position = nn.Sequential(nn.Linear(8, 64), nn.ReLU(), nn.Linear(64, 2))
-        self.rotation = nn.Sequential(nn.Linear(width, 64), nn.ReLU(), nn.Linear(64, 2))
+        self.rotation = nn.Sequential(
+            nn.Conv2d(3, 32, 3, stride=2), nn.ReLU(),
+            nn.Conv2d(32, 64, 3, stride=2), nn.ReLU(),
+            nn.Conv2d(64, 64, 3), nn.ReLU(), nn.Flatten(),
+            nn.Linear(64 * 7 * 7, 128), nn.ReLU(), nn.Linear(128, 2),
+        )
+
+    def find(self, x):
+        """Returns (scaled x, y; the cube's place in the image from -1 to 1)."""
+        heat = self.features(nn.functional.avg_pool2d(x, 2))
+        h, w = heat.shape[-2:]
+        ys, xs = torch.meshgrid(torch.linspace(-1, 1, h), torch.linspace(-1, 1, w), indexing="ij")
+        where = heat.flatten(2).softmax(-1) @ torch.stack([xs.flatten(), ys.flatten()], -1)
+        return self.position(where.flatten(1)), where[:, 0]
+
+    def angle(self, x, center):
+        px = ((center + 1) / 2 * SIZE - CROP / 2).round().long().clamp(0, SIZE - CROP)
+        crops = torch.stack([img[:, v:v + CROP, u:u + CROP] for img, (u, v) in zip(x, px.tolist())])
+        return self.rotation(crops)
 
     def forward(self, x):
-        f = self.features(x)
-        n, _, h, w = f.shape
-        p = self.heat(f).flatten(2).softmax(-1)                                   # attention maps
-        ys, xs = torch.meshgrid(torch.linspace(-1, 1, h), torch.linspace(-1, 1, w), indexing="ij")
-        grid = torch.stack([xs.flatten(), ys.flatten()], -1)
-        where = (p @ grid).flatten(1)
-        what = (f.flatten(2) @ p[:, 0].unsqueeze(-1)).squeeze(-1)                 # features at the cube
-        return torch.cat([self.position(where), self.rotation(what)], 1)
+        xy, center = self.find(x)
+        return torch.cat([xy, self.angle(x, center)], 1)
 
     @torch.no_grad()
     def locate(self, image: np.ndarray) -> tuple[np.ndarray, float]:
@@ -100,13 +125,14 @@ def to_tensor(images: np.ndarray) -> torch.Tensor:
 def make_dataset(n, seed):
     env = PickPlaceEnv()
     eye, rng = Eye(env), np.random.default_rng(seed)
-    images, labels = np.empty((n, SIZE, SIZE, 3), np.uint8), np.empty((n, 4), np.float32)
+    images, labels = np.empty((n, SIZE, SIZE, 3), np.uint8), np.empty((n, 6), np.float32)
     env.reset(seed=seed)
     for i in range(n):
         env.reset()
         images[i] = eye.look(rng)
         yaw = 4 * env.cube_yaw
-        labels[i] = [*((env.cube_pos[:2] - XY_CENTER) / XY_SCALE), np.cos(yaw), np.sin(yaw)]
+        labels[i] = [*((env.cube_pos[:2] - XY_CENTER) / XY_SCALE), np.cos(yaw), np.sin(yaw),
+                     *eye.project(env.cube_pos)]
     return images, labels
 
 
@@ -136,9 +162,13 @@ def train(args):
         model.train()
         order = torch.randperm(len(images))
         for idx in order[:len(images) // 64 * 64].split(64):
-            pred = model(to_tensor(images[idx.numpy()]))
-            loss = (nn.functional.smooth_l1_loss(pred[:, :2], y[idx, :2], beta=0.05)
-                    + 0.3 * nn.functional.mse_loss(pred[:, 2:], y[idx, 2:]))
+            x = to_tensor(images[idx.numpy()])
+            xy, center = model.find(x)
+            # Close-ups are cut around the true spot, jittered so small position errors don't matter.
+            angle = model.angle(x, y[idx, 4:] + (torch.rand(len(idx), 2) - 0.5) * 0.04)
+            loss = (nn.functional.smooth_l1_loss(xy, y[idx, :2], beta=0.05)
+                    + nn.functional.smooth_l1_loss(center, y[idx, 4:], beta=0.05)
+                    + 0.3 * nn.functional.mse_loss(angle, y[idx, 2:4]))
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -186,7 +216,7 @@ def evaluate(args):
         xy, yaw = finder.locate(image)
         seen_mm.append(np.linalg.norm(xy - env.cube_pos[:2]) * 1000)
         tracker = CubeTracker(env, xy, yaw)
-        inset = image.repeat(2, 0).repeat(2, 1)
+        inset = image
         done, hold = False, 0
         while not done:
             obs = env.build_obs(*tracker.update())
