@@ -44,6 +44,8 @@ class MujocoRobotEnv(gym.Env):
         self._nominal_damping = self.model.dof_damping.copy()
         self._nominal_mass = self.model.body_mass.copy()
         self._nominal_gear = self.model.actuator_gear[:, 0].copy()
+        self._nominal_gain = self.model.actuator_gainprm[:, 0].copy()
+        self._nominal_bias = self.model.actuator_biasprm[:, 1:3].copy()
 
         lo, hi = self.model.actuator_ctrlrange.T
         self.action_space = gym.spaces.Box(lo.astype(np.float32), hi.astype(np.float32))
@@ -106,4 +108,9 @@ class MujocoRobotEnv(gym.Env):
         u = lambda n: self.np_random.uniform(1 - scale, 1 + scale, n)  # noqa: E731
         self.model.dof_damping[:] = self._nominal_damping * u(self.model.nv)
         self.model.body_mass[:] = self._nominal_mass * u(self.model.nbody)
-        self.model.actuator_gear[:, 0] = self._nominal_gear * u(self.model.nu)
+        # Motors: vary strength. Position servos: vary stiffness, since gear would shift their angles.
+        servo = self._nominal_bias[:, 0] != 0
+        strength = u(self.model.nu)
+        self.model.actuator_gear[:, 0] = self._nominal_gear * np.where(servo, 1.0, strength)
+        self.model.actuator_gainprm[:, 0] = self._nominal_gain * np.where(servo, strength, 1.0)
+        self.model.actuator_biasprm[:, 1:3] = self._nominal_bias * np.where(servo, strength, 1.0)[:, None]

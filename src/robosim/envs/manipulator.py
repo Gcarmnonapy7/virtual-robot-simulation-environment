@@ -120,3 +120,79 @@ class ManipulatorReachEnv(ManipulatorEnv):
         success = dist < self.success_radius
         reward = -10 * dist - 0.01 * float(np.sum(np.square(action))) + (1.0 if success else 0.0)
         return reward, False, {"distance": dist, "is_success": success}
+
+
+class PickPlaceEnv(ManipulatorEnv):
+    """
+    Pick up the cube and set it down on the marked spot.
+
+    Observation (32): arm joint angles (5), joint velocities (5), servo targets minus angles (5),
+      finger position and its servo target (2), TCP (3), cube relative to TCP (3), cube height (1),
+      place spot relative to cube (2), cube and place spot as (radius, azimuth) (4),
+      cube yaw as cos/sin of 4*yaw because a cube looks the same every 90 degrees (2).
+    Action (6): change in the 5 joint servo targets (up to `max_delta` rad) and the gripper (+ closes).
+    Success: cube on the table within `success_radius` of the spot, with the gripper open.
+    """
+
+    GRIPPER_STEP = 0.004  # m per control step
+
+    def __init__(self, success_radius: float = 0.015, max_delta: float = 0.06, **kwargs):
+        kwargs.setdefault("max_steps", 250)
+        super().__init__(**kwargs)
+        self.success_radius = success_radius
+        self.max_delta = max_delta
+        self.finger_qpos = self.model.joint("finger_left").qposadr[0]
+        self.action_space = spaces.Box(-1.0, 1.0, shape=(6,), dtype=np.float32)
+        self.observation_space = spaces.Box(-np.inf, np.inf, shape=(32,), dtype=np.float32)
+
+    @property
+    def place_xy(self) -> np.ndarray:
+        return self.data.mocap_pos[0][:2].copy()
+
+    @property
+    def cube_yaw(self) -> float:
+        w, x, y, z = self.data.qpos[self.cube_qpos + 3:self.cube_qpos + 7]
+        return float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+
+    def _random_xy(self):
+        r, a = self.np_random.uniform(0.14, 0.22), self.np_random.uniform(-1.2, 1.2)
+        return np.array([r * np.cos(a), r * np.sin(a)])
+
+    def _reset_task(self):
+        self.set_arm(HOME + self.np_random.uniform(-0.1, 0.1, 5))
+        pick, place = self._random_xy(), self._random_xy()
+        while np.linalg.norm(place - pick) < 0.08:
+            place = self._random_xy()
+        self.place_cube(pick, self.np_random.uniform(-0.6, 0.6))
+        self.data.mocap_pos[0] = [*place, 0.001]
+
+    def _apply_action(self, action):
+        ctrl = self.data.ctrl
+        ctrl[self.arm_ctrl] = np.clip(
+            ctrl[self.arm_ctrl] + action[:5] * self.max_delta, self.arm_low, self.arm_high)
+        ctrl[self.gripper_ctrl] = np.clip(
+            ctrl[self.gripper_ctrl] + action[5] * self.GRIPPER_STEP, GRIPPER_OPEN, GRIPPER_CLOSED)
+
+    def build_obs(self, cube_pos: np.ndarray, cube_yaw: float) -> np.ndarray:
+        """Observation for a given cube pose, which may come from the simulator or from a camera."""
+        q, ctrl, tcp, place = self.data.qpos[self.arm_qpos], self.data.ctrl, self.tcp_pos, self.place_xy
+        polar = [f(p) for p in (cube_pos, place)
+                 for f in (lambda v: np.hypot(v[0], v[1]) * 5, lambda v: np.arctan2(v[1], v[0]))]
+        return np.concatenate([
+            q, self.data.qvel[self.arm_qvel] * 0.1, (ctrl[self.arm_ctrl] - q) * 10,
+            [self.data.qpos[self.finger_qpos] * 50, ctrl[self.gripper_ctrl] * 50],
+            tcp * 5, (cube_pos - tcp) * 10, [cube_pos[2] * 10], (place - cube_pos[:2]) * 10, polar,
+            [np.cos(4 * cube_yaw), np.sin(4 * cube_yaw)],
+        ]).astype(np.float32)
+
+    def _get_obs(self):
+        return self.build_obs(self.cube_pos, self.cube_yaw)
+
+    def _compute_reward(self, action):
+        cube = self.cube_pos
+        to_cube = float(np.linalg.norm(cube - self.tcp_pos))
+        to_place = float(np.linalg.norm(cube[:2] - self.place_xy))
+        released = self.data.qpos[self.finger_qpos] < 0.005
+        success = bool(to_place < self.success_radius and cube[2] < 0.02 and released)
+        reward = -2 * to_cube * (not success) - 5 * to_place + (1.0 if success else 0.0)
+        return reward, False, {"distance": to_place, "is_success": success}

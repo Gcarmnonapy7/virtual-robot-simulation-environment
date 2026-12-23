@@ -17,5 +17,5 @@ train:
   total_timesteps: 100000
   seed: 0
   eval_freq: 10000
-  eval_episodes: 10
+  eval_episodes: 30
   checkpoint_freq: 20000

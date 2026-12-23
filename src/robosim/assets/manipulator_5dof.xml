@@ -44,6 +44,9 @@
     <body name="focus" pos=".12 0 .08"/>
     <camera name="front" pos=".2 -.5 .32" mode="targetbody" target="focus"/>
     <camera name="three_quarter" pos=".55 -.35 .3" mode="targetbody" target="focus"/>
+    <!-- The robot's own eye: fixed above the workspace, looking back at it. Used by robosim.vision. -->
+    <body name="workspace" pos=".12 0 0"/>
+    <camera name="overhead" pos=".42 0 .5" mode="targetbody" target="workspace" fovy="42"/>
     <camera name="side" pos=".2 -.85 .3" xyaxes="1 0 0 0 .25 .97"/>
     <geom name="floor" type="plane" size="1 1 .01" material="grid" rgba="1 1 1 1" contype="1" conaffinity="1"/>
 

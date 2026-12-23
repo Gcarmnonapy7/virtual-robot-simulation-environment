@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Simulate and train robots with MuJoCo, Gymnasium and Stable-Baselines3"
 readme = "README.md"
 requires-python = ">=3.10"
+license = { file = "LICENSE" }
 dependencies = [
     "mujoco>=3.1",
     "gymnasium[mujoco]>=1.0",
@@ -23,6 +24,8 @@ robosim-train = "robosim.train:main"
 robosim-eval = "robosim.evaluate:main"
 robosim-view = "robosim.view:main"
 robosim-pick-demo = "robosim.control:main"
+robosim-imitate = "robosim.imitation:main"
+robosim-vision = "robosim.vision:main"
 
 [build-system]
 requires = ["hatchling"]
