@@ -85,6 +85,7 @@ class ManipulatorReachEnv(ManipulatorEnv):
 
     def __init__(self, success_radius: float = 0.01, max_delta: float = 0.06, **kwargs):
         kwargs.setdefault("max_steps", 150)
+        kwargs.setdefault("camera", "wide")  # targets can be high up or behind the arm
         super().__init__(**kwargs)
         self.success_radius = success_radius
         self.max_delta = max_delta

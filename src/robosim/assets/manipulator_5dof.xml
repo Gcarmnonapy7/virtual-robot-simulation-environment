@@ -47,6 +47,8 @@
     <!-- The robot's own eye: fixed above the workspace, looking back at it. Used by robosim.vision. -->
     <body name="workspace" pos=".12 0 0"/>
     <camera name="overhead" pos=".42 0 .5" mode="targetbody" target="workspace" fovy="42"/>
+    <body name="reach_center" pos="0 0 .2"/>
+    <camera name="wide" pos=".95 -.65 .45" mode="targetbody" target="reach_center" fovy="38"/>
     <camera name="side" pos=".2 -.85 .3" xyaxes="1 0 0 0 .25 .97"/>
     <geom name="floor" type="plane" size="1 1 .01" material="grid" rgba="1 1 1 1" contype="1" conaffinity="1"/>
 
