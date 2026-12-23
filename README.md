@@ -53,10 +53,10 @@ fresh random episodes that were not used for training or for choosing the model.
 | 5-DOF arm: pick up a cube and place it | Imitation (DAgger) | **99.5%** of 200 | `robosim-eval pretrained/pick_place` |
 | Same, finding the cube with a camera | Imitation + vision network | **99%** of 200 | `robosim-vision eval --video videos/camera.mp4` |
 | 5-DOF arm: reach a 3D point (within 1 cm) | Reinforcement learning (SAC) | **97%** of 200 | `robosim-eval pretrained/manipulator_reach` |
-| 2-joint arm: reach a point (within 1.5 cm) | Reinforcement learning (SAC) | 60% of 50 | `robosim-eval pretrained/reacher_sac` |
+| 2-joint arm: reach a point (within 1.5 cm) | Reinforcement learning (SAC) | **97.5%** of 200 | `robosim-eval pretrained/reacher_sac` |
 
 Videos: [camera pick-and-place](docs/camera_pick_place.mp4) (the inset is what the robot saw) |
-[5-DOF reaching](docs/manipulator_reach.mp4) | [scripted pick-and-place](docs/pick_place.mp4)
+[5-DOF reaching](docs/manipulator_reach.mp4) | [2-joint reaching](docs/reacher.mp4) | [scripted pick-and-place](docs/pick_place.mp4)
 
 ### How pick-and-place is learned
 

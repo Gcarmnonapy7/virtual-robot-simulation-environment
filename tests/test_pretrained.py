@@ -11,7 +11,7 @@ from robosim.vision import main as vision
 PRETRAINED = Path(__file__).parents[1] / "pretrained"
 
 
-@pytest.mark.parametrize("name, least", [("reacher_sac", 0.4), ("manipulator_reach", 0.8), ("pick_place", 0.8)])
+@pytest.mark.parametrize("name, least", [("reacher_sac", 0.8), ("manipulator_reach", 0.8), ("pick_place", 0.8)])
 def test_pretrained_policy(name, least):
     import gymnasium as gym
 
