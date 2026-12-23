@@ -1,0 +1,21 @@
+# PPO with 8 parallel envs and domain randomization (mass/damping/motor strength ±20%).
+name: reacher_ppo_randomized
+env:
+  id: robosim/Reacher-v0
+  n_envs: 8
+  kwargs:
+    max_steps: 200
+    domain_randomization: true
+algo:
+  name: PPO
+  policy: MlpPolicy
+  kwargs:
+    n_steps: 512
+    batch_size: 256
+    learning_rate: 0.0003
+    gamma: 0.98
+train:
+  total_timesteps: 500000
+  seed: 0
+  eval_freq: 20000
+  checkpoint_freq: 50000

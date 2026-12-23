@@ -1,1 +1,78 @@
-# virtual-robot-simulation-environment
+# robosim
+
+A starter project for **simulating and training robots** with reinforcement learning.
+
+| Layer | Tool |
+|---|---|
+| Physics simulation | [MuJoCo](https://mujoco.org) |
+| Environment API | [Gymnasium](https://gymnasium.farama.org) |
+| Training algorithms (SAC, PPO, TD3) | [Stable-Baselines3](https://stable-baselines3.readthedocs.io) |
+| Experiment tracking | TensorBoard, YAML configs, checkpoints |
+
+## Setup
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # or: uv venv && source .venv/bin/activate
+pip install -e ".[dev]"
+pytest                                               # 7 tests, ~20 s
+```
+
+Rendering without a display uses EGL (`MUJOCO_GL=egl`, the default). On Linux servers you may need
+`apt-get install libegl1 libgl1`. On a desktop, `MUJOCO_GL=glfw` is used for the live viewer.
+
+## Usage
+
+```bash
+# Train (config-driven); results go to runs/<name>_<timestamp>/
+robosim-train configs/reacher_sac.yaml
+robosim-train configs/reacher_sac.yaml --timesteps 5000            # quick try
+robosim-train configs/reacher_sac.yaml --resume runs/<run>/checkpoints/model_20000_steps.zip
+
+# Evaluate: success rate + video (runs/<run>/rollout.mp4)
+robosim-eval runs/<run>
+robosim-eval --random                                              # untrained baseline
+
+# Watch live in the 3D viewer (on a machine with a display)
+robosim-view runs/<run>
+
+# Training curves
+tensorboard --logdir runs
+```
+
+## Project layout
+
+```
+configs/                      experiment configs (env, algorithm, hyperparameters)
+  reacher_sac.yaml            custom arm, SAC
+  reacher_ppo_randomized.yaml 8 parallel envs + domain randomization
+  ant_sac.yaml                built-in 4-legged Ant robot
+src/robosim/
+  assets/reacher_arm.xml      robot model (MJCF)
+  envs/base.py                MujocoRobotEnv: reusable base for any robot
+  envs/reacher.py             Reacher task: reward, observations, reset
+  config.py                   YAML -> dataclasses
+  train.py                    robosim-train
+  evaluate.py                 robosim-eval
+  view.py                     robosim-view
+tests/                        env checks + end-to-end train/eval smoke test
+runs/                         training outputs (git-ignored)
+```
+
+## Robots included
+
+- **`robosim/Reacher-v0`** (custom): a 2-joint arm that has to put its fingertip on a random target.
+  It has 8 observations and 2 motor torques. Success means the fingertip is within 1.5 cm of the target.
+- **Any Gymnasium MuJoCo robot**: `Ant-v5`, `Humanoid-v5`, `Walker2d-v5`, `HalfCheetah-v5`, `Hopper-v5`,
+  `Pusher-v5`. Point `env.id` in a config at one of them.
+
+## Adding your own robot
+
+1. Write or download its MJCF model into `src/robosim/assets/`. [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie)
+   has high-quality models of real robots (Franka Panda, UR5e, Unitree Go2, Shadow Hand...).
+2. Subclass `MujocoRobotEnv` and implement `_reset_task`, `_get_obs` and `_compute_reward`.
+3. Register it in `envs/__init__.py` and add a YAML config.
+
+## Sim-to-real
+
+Set `domain_randomization: true` in a config. Each episode then perturbs link masses, joint damping
+and motor strength by ±20%, so the policy can't rely on exact simulator physics.

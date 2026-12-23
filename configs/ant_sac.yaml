@@ -1,0 +1,14 @@
+# Built-in Gymnasium MuJoCo robots work too (Ant-v5, Humanoid-v5, Walker2d-v5, HalfCheetah-v5, ...).
+name: ant_sac
+env:
+  id: Ant-v5
+  n_envs: 1
+algo:
+  name: SAC
+  policy: MlpPolicy
+  kwargs:
+    learning_starts: 10000
+train:
+  total_timesteps: 1000000
+  eval_freq: 20000
+  checkpoint_freq: 100000
