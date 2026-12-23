@@ -44,9 +44,11 @@ def expert_action(env: PickPlaceEnv) -> np.ndarray:
     cube_to_place = np.linalg.norm(place - cube[:2])
     holding = np.linalg.norm(cube - tcp) < 0.016 and finger > 0.0122  # fingers stop at 0.0135 on the cube
 
-    # Turn the wrist so the fingers close on the nearest pair of cube faces.
-    offset = env.cube_yaw - np.arctan2(cube[1], cube[0])
-    pick_roll = -(offset - np.round(offset / (np.pi / 2)) * np.pi / 2)
+    # Turn the wrist to the cube faces nearest its *current* angle. Measuring from the current angle
+    # matters: for a cube at 45 degrees left and right are equally good, and a policy that averages
+    # the two gets stuck in between. This way any small turn settles the choice.
+    roll = np.arctan2(cube[1], cube[0]) - env.cube_yaw
+    pick_roll = roll - np.round((roll - ctrl[4]) / (np.pi / 2)) * np.pi / 2
 
     if cube_to_place < 0.009 and cube[2] < 0.018:
         # Placed: open, and rise as the fingers clear the cube. Staying off the table matters,
