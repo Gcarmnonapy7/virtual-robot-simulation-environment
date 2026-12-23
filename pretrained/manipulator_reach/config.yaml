@@ -1,0 +1,21 @@
+name: manipulator_reach_sac
+env:
+  id: robosim/ManipulatorReach-v0
+  kwargs:
+    max_steps: 150
+  n_envs: 1
+algo:
+  name: SAC
+  policy: MlpPolicy
+  kwargs:
+    learning_rate: 0.0003
+    batch_size: 256
+    gamma: 0.97
+    learning_starts: 2000
+train:
+  total_timesteps: 100000
+  seed: 0
+  eval_freq: 10000
+  eval_episodes: 30
+  checkpoint_freq: 20000
+  output_dir: runs
