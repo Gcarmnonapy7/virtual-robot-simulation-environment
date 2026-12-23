@@ -64,6 +64,10 @@ class MujocoRobotEnv(gym.Env):
         """Return (reward, terminated, info)."""
         raise NotImplementedError
 
+    def _apply_action(self, action: np.ndarray) -> None:
+        """Map a policy action to actuator controls. Default: action is the control."""
+        self.data.ctrl[:] = action
+
     # Gymnasium API
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -77,7 +81,7 @@ class MujocoRobotEnv(gym.Env):
 
     def step(self, action):
         action = np.clip(action, self.action_space.low, self.action_space.high)
-        self.data.ctrl[:] = action
+        self._apply_action(action)
         mujoco.mj_step(self.model, self.data, nstep=self.frame_skip)
         self._steps += 1
         reward, terminated, info = self._compute_reward(action)

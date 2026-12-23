@@ -22,6 +22,7 @@ dev = ["pytest>=8"]
 robosim-train = "robosim.train:main"
 robosim-eval = "robosim.evaluate:main"
 robosim-view = "robosim.view:main"
+robosim-pick-demo = "robosim.control:main"
 
 [build-system]
 requires = ["hatchling"]

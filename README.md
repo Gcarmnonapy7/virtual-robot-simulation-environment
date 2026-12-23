@@ -16,7 +16,7 @@ A starter project for **simulating and training robots** with reinforcement lear
 ```bash
 python -m venv .venv && source .venv/bin/activate   # or: uv venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                               # 10 tests, ~20 s
+pytest                                               # 16 tests, ~20 s
 ```
 
 Rendering without a display uses EGL (`MUJOCO_GL=egl`, the default). On Linux servers you may need
@@ -43,7 +43,7 @@ tensorboard --logdir runs
 
 ## Results
 
-`configs/reacher_sac.yaml` (60,000 steps, about 10 minutes on 4 CPU cores):
+Reacher, `configs/reacher_sac.yaml` (60,000 steps, about 10 minutes on 4 CPU cores):
 
 | Policy | Success rate (50 episodes) | Mean episode return |
 |---|---|---|
@@ -59,11 +59,15 @@ A hand-written Jacobian controller reaches 97%, which shows the task is fully so
 configs/                      experiment configs (env, algorithm, hyperparameters)
   reacher_sac.yaml            custom arm, SAC
   reacher_ppo_randomized.yaml 8 parallel envs + domain randomization
+  manipulator_reach_sac.yaml  5-DOF arm, reach random 3D points
   ant_sac.yaml                built-in 4-legged Ant robot
 src/robosim/
-  assets/reacher_arm.xml      robot model (MJCF)
+  assets/reacher_arm.xml      2-joint arm model (MJCF)
+  assets/manipulator_5dof.xml 5-DOF arm with gripper and a cube (MJCF)
   envs/base.py                MujocoRobotEnv: reusable base for any robot
   envs/reacher.py             Reacher task: reward, observations, reset
+  envs/manipulator.py         manipulator model helpers + reach task
+  control.py                  inverse kinematics, scripted pick-and-place (robosim-pick-demo)
   config.py                   YAML -> dataclasses
   train.py                    robosim-train
   evaluate.py                 robosim-eval
@@ -74,7 +78,27 @@ runs/                         training outputs (git-ignored)
 
 ## Robots included
 
-- **`robosim/Reacher-v0`** (custom): a 2-joint arm that has to put its fingertip on a random target.
+### 5-DOF desktop manipulator with gripper
+
+![](docs/manipulator.png)
+
+A desktop arm on a square base plate, built like small servo-driven education arms:
+base yaw, shoulder, elbow, wrist pitch and wrist roll joints, plus a parallel two-finger gripper.
+Every joint is a position-controlled servo, so commands are joint angles.
+
+- Model: `src/robosim/assets/manipulator_5dof.xml` (about 0.5 kg, 38 cm reach, 5.2 cm gripper opening)
+- **`robosim/ManipulatorReach-v0`**: move the gripper tip to random 3D points (16 observations, 5 actions).
+  Train it with `robosim-train configs/manipulator_reach_sac.yaml`.
+- **Classical control** (`robosim/control.py`): inverse kinematics plus a scripted pick-and-place that
+  succeeds in 20 of 20 random trials, placing the cube within 3 mm. Use it as a baseline for learned policies:
+
+  ```bash
+  robosim-pick-demo --trials 3 --video videos/pick_place.mp4
+  ```
+
+### 2-joint reacher
+
+- **`robosim/Reacher-v0`**: a 2-joint arm that has to put its fingertip on a random target.
   It has 8 observations and 2 motor torques. Success means the fingertip is within 1.5 cm of the target.
 - **Any Gymnasium MuJoCo robot**: `Ant-v5`, `Humanoid-v5`, `Walker2d-v5`, `HalfCheetah-v5`, `Hopper-v5`,
   `Pusher-v5`. Point `env.id` in a config at one of them.
