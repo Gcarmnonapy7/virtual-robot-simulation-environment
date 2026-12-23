@@ -50,6 +50,12 @@ Reacher, `configs/reacher_sac.yaml` (60,000 steps, about 10 minutes on 4 CPU cor
 | Random actions | 0% | -437 |
 | Trained SAC | 60% | +51 |
 
+The trained model is included, so you can try it without training:
+
+```bash
+robosim-eval pretrained/reacher_sac --episodes 50
+```
+
 Returns were still rising at the end, so longer training (`--timesteps 200000`) should do better.
 A hand-written Jacobian controller reaches 97%, which shows the task is fully solvable.
 
@@ -72,6 +78,7 @@ src/robosim/
   train.py                    robosim-train
   evaluate.py                 robosim-eval
   view.py                     robosim-view
+pretrained/reacher_sac/       trained 2-joint arm policy and its config
 tests/                        env checks + end-to-end train/eval smoke test
 runs/                         training outputs (git-ignored)
 ```
@@ -80,7 +87,9 @@ runs/                         training outputs (git-ignored)
 
 ### 5-DOF desktop manipulator with gripper
 
-![](docs/manipulator.png)
+[![5-DOF arm carrying a cube](docs/manipulator.png)](docs/pick_place.mp4)
+
+[Watch the pick-and-place video](docs/pick_place.mp4)
 
 A desktop arm on a square base plate, built like small servo-driven education arms:
 base yaw, shoulder, elbow, wrist pitch and wrist roll joints, plus a parallel two-finger gripper.

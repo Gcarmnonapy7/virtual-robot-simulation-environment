@@ -1,0 +1,22 @@
+name: reacher_sac
+env:
+  id: robosim/Reacher-v0
+  kwargs:
+    max_steps: 200
+    domain_randomization: false
+  n_envs: 1
+algo:
+  name: SAC
+  policy: MlpPolicy
+  kwargs:
+    learning_rate: 0.0003
+    batch_size: 256
+    gamma: 0.98
+    learning_starts: 1000
+train:
+  total_timesteps: 60000
+  seed: 0
+  eval_freq: 5000
+  eval_episodes: 10
+  checkpoint_freq: 10000
+  output_dir: runs

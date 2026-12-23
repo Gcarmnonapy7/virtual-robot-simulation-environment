@@ -5,3 +5,4 @@ __pycache__/
 runs/
 *.mp4
 MUJOCO_LOG.TXT
+!docs/*.mp4
