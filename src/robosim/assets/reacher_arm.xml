@@ -1,11 +1,12 @@
 <!-- 2-joint planar arm. The red target is a mocap body moved by the environment. -->
 <mujoco model="reacher_arm">
-  <option timestep="0.01" integrator="RK4"/>
+  <compiler angle="radian"/>
+  <option timestep="0.01" integrator="implicitfast"/>
   <visual><global offwidth="1280" offheight="960"/></visual>
 
   <default>
-    <joint damping="0.05"/>
-    <motor gear="0.3" ctrlrange="-1 1" ctrllimited="true"/>
+    <joint damping="0.01" armature="0.001"/>
+    <motor gear="0.05" ctrlrange="-1 1" ctrllimited="true"/>
   </default>
 
   <asset>
@@ -17,7 +18,7 @@
     <light pos="0 0 2" dir="0 0 -1" diffuse=".9 .9 .9"/>
     <camera name="top" pos="0 -0.35 0.75" xyaxes="1 0 0 0 0.9 0.43"/>
     <geom name="floor" type="plane" size=".4 .4 .01" material="grid"/>
-    <geom name="base" type="cylinder" size=".03 .02" pos="0 0 .02" rgba=".3 .3 .3 1"/>
+    <geom name="base" type="cylinder" size=".03 .02" pos="0 0 .02" rgba=".3 .3 .3 1" contype="0" conaffinity="0"/>
 
     <body name="link1" pos="0 0 .04">
       <joint name="shoulder" type="hinge" axis="0 0 1"/>

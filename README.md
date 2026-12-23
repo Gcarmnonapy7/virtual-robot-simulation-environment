@@ -1,4 +1,6 @@
-# robosim
+# virtual-robot-simulation-environment
+
+`robosim`: a Python package for simulating and training robots.
 
 A starter project for **simulating and training robots** with reinforcement learning.
 
@@ -14,7 +16,7 @@ A starter project for **simulating and training robots** with reinforcement lear
 ```bash
 python -m venv .venv && source .venv/bin/activate   # or: uv venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                                               # 7 tests, ~20 s
+pytest                                               # 10 tests, ~20 s
 ```
 
 Rendering without a display uses EGL (`MUJOCO_GL=egl`, the default). On Linux servers you may need
@@ -38,6 +40,18 @@ robosim-view runs/<run>
 # Training curves
 tensorboard --logdir runs
 ```
+
+## Results
+
+`configs/reacher_sac.yaml` (60,000 steps, about 10 minutes on 4 CPU cores):
+
+| Policy | Success rate (50 episodes) | Mean episode return |
+|---|---|---|
+| Random actions | 0% | -437 |
+| Trained SAC | 60% | +51 |
+
+Returns were still rising at the end, so longer training (`--timesteps 200000`) should do better.
+A hand-written Jacobian controller reaches 97%, which shows the task is fully solvable.
 
 ## Project layout
 

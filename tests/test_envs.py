@@ -46,3 +46,34 @@ def test_render_rgb_array():
     env = gym.make("robosim/Reacher-v0", render_mode="rgb_array", width=64, height=48)
     env.reset(seed=0)
     assert env.render().shape == (48, 64, 3)
+
+
+def test_no_collisions_at_reset():
+    """Regression: link1 used to sit inside the base geom, jamming the shoulder."""
+    env = ReacherEnv()
+    for seed in range(5):
+        env.reset(seed=seed)
+        assert env.data.ncon == 0
+
+
+def test_joint_limits_are_radians():
+    """Regression: MJCF defaults to degrees, which locked the elbow at ±2.8°."""
+    env = ReacherEnv()
+    np.testing.assert_allclose(env.model.jnt_range[1], [-2.8, 2.8])
+
+
+def test_task_is_solvable_by_simple_controller():
+    """A Jacobian-transpose controller should reach most targets: proves the task is learnable."""
+    import mujoco
+
+    env = ReacherEnv()
+    successes = []
+    for seed in range(10):
+        env.reset(seed=1000 + seed)
+        for _ in range(200):
+            jac = np.zeros((3, 2))
+            mujoco.mj_jacSite(env.model, env.data, jac, None, env._tip)
+            action = np.clip(jac[:2].T @ (-200 * env._tip_to_target()) - 0.05 * env.data.qvel, -1, 1)
+            *_, info = env.step(action)
+        successes.append(info["is_success"])
+    assert np.mean(successes) >= 0.8
